@@ -5,7 +5,7 @@ This document defines the minimum stable command surface area for the AI Factory
 ## Global behavior
 
 - All commands accept:
-  - `--workspace <path>` (default: cwd)
+  - `--workspace <path>` (default: cwd or `$FACTORY_ROOT`)
   - `--data-root <path>` (default: `$FACTORY_DATA_ROOT` or `/data/factory`)
   - `--json` (machine-readable output; prints JSON to stdout)
   - `--log-level debug|info|warn|error`
@@ -21,6 +21,7 @@ This document defines the minimum stable command surface area for the AI Factory
 | Code | Meaning |
 |------|---------|
 | `0` | Success |
+| `1` | General error |
 | `2` | One or more gates failed |
 | `3` | Invalid inputs (schema, missing file, bad args) |
 | `4` | Execution error (unexpected exception) |
@@ -38,31 +39,36 @@ factory run --task tasks/<task>.yaml [--run-id <id>] [--backend local|docker] [-
 ```
 
 **Required outputs:**
-- Payload directory: `<data-root>/runs/<run_id>/...`
+- Payload directory: `<data-root>/runs/<run_id>/`
+  - `trace.json` - Full execution trace
+  - `metrics.json` - Extracted metrics
+  - `logs/` - Execution logs
+  - `inputs/` - Frozen inputs
+  - `outputs/` - Generated artifacts
 - Manifest pointer: `<workspace>/artifacts/runs/<run_id>.json`
 
 **Required manifest fields:**
-- `workspace.git_sha` must be the workspace OS sha at run start
-- `spec/task` must include `path` and `git_sha`
-- `gates[]` must contain at minimum `unit_tests` (if artifact repo), `harness_deterministic`, `results_replayable` (if applicable)
+- `manifest_version`: Schema version (e.g., "0.1.1")
+- `run_id`: Unique run identifier
+- `created_at`: ISO 8601 timestamp
+- `workspace.git_sha`: Workspace commit at run start
+- `spec.path` + `spec.git_sha`: Spec file reference
+- `task.path` + `task.git_sha`: Task file reference
+- `procedure.name` + `procedure.version`: Procedure reference
+- `payload.uri`: Canonical payload location
+- `gates[]`: At minimum `structure_valid`, gate results
+- `promotion.eligible`: Boolean promotion eligibility
 
 **Flags:**
 | Flag | Description |
 |------|-------------|
 | `--run-id <id>` | User-supplied run id; otherwise generated |
-| `--backend local\|docker` | `local`: executes directly, `docker`: executes inside container |
-| `--replay live\|replay\|strict` | `live`: network allowed, `replay`: prefer cache, `strict`: cache-only |
+| `--backend local\|docker` | Execution backend (docker is sandboxed) |
+| `--replay live\|replay\|strict` | Cache behavior (strict = cache-only) |
 
 **Side effects (when repo artifacts involved):**
-- Creates an artifact repo worktree branch: `promote/<run_id>`
+- Creates artifact repo worktree branch: `promote/<run_id>`
 - Commits changes with message containing `run_id`
-
-**Human output:**
-- Prints `run_id`
-- Prints gate summary
-
-**JSON output (`--json`):**
-- Prints compact object including: run_id, status, manifest_path, payload_uri, gates summary, promotion eligible
 
 ---
 
@@ -76,9 +82,16 @@ factory replay --run-id <run_id> [--strict]
 ```
 
 **Behavior:**
-- Loads manifest from `artifacts/runs/<run_id>.json`
-- Executes procedure in replay mode using cache
-- Writes a new payload run directory (new run_id)
+1. Loads manifest from `artifacts/runs/<run_id>.json`
+2. Rehydrates environment from `payload.files.env_lock`
+3. Executes procedure in replay mode using cached inputs
+4. Writes a new payload run directory (new run_id)
+5. Compares outputs vs original (if `--strict`)
+
+**Use cases:**
+- Debugging failed runs
+- Verifying reproducibility
+- Regression testing
 
 ---
 
@@ -91,20 +104,25 @@ Turns an eligible run into a PR/merge/tag.
 factory promote --run-id <run_id> [--open-pr] [--merge] [--tag vX.Y.Z]
 ```
 
-**Rules:**
-- Refuses if `promotion.eligible != true`
-- Refuses if artifact repo worktree is dirty
-- Refuses if `gates` contain `fail`/`error`
+**Prerequisites (will refuse if not met):**
+- `promotion.eligible == true`
+- All `gates[].status` are `pass` or `skip`
+- Artifact repo worktree is clean (no uncommitted changes)
+- No merge conflicts with target branch
 
 **Actions:**
 | Flag | Action |
 |------|--------|
-| `--open-pr` | Open PR for branch `promote/<run_id>` |
-| `--merge` | Merge PR (or merge branch locally) onto main |
-| `--tag` | Create annotated tag on merge commit |
+| `--open-pr` | Opens PR for branch `promote/<run_id>` |
+| `--merge` | Merges PR (or branch locally) onto main |
+| `--tag vX.Y.Z` | Creates annotated tag on merge commit |
 
-**Manifest updates:**
-- Writes back PR URL, merge commit, release tag, tagged_at
+**Manifest updates after promotion:**
+- `promotion.pr_url`: PR URL (if opened)
+- `promotion.merged`: true (after merge)
+- `promotion.release_tag`: Tag name (if tagged)
+- `promotion.merge_commit_sha`: Merge commit
+- `promotion.tagged_at`: Tag timestamp
 
 ---
 
@@ -117,27 +135,72 @@ Inspects manifests quickly.
 factory inspect --run-id <run_id> [--show gates|payload|repo|all]
 ```
 
+**Output modes:**
+| Mode | Shows |
+|------|-------|
+| `gates` | Gate results summary |
+| `payload` | Payload location and files |
+| `repo` | Artifact repo reference |
+| `all` | Full manifest |
+
+---
+
+### 5) factory validate
+
+Validates manifests against schema.
+
+**Command:**
+```bash
+factory validate --run-id <run_id>
+factory validate --all
+```
+
+**Behavior:**
+- Validates manifest against JSON Schema
+- Reports schema violations
+- Exit code 0 if valid, 1 if invalid
+
 ---
 
 ## Environment variables (contract)
 
-| Variable | Description |
-|----------|-------------|
-| `FACTORY_DATA_ROOT` | Default data root (payload plane) |
-| `FACTORY_REPLAY_MODE` | Default replay mode (`live\|replay\|strict`) |
-| `FACTORY_NO_NETWORK=1` | Hard kill-switch for network access |
+| Variable | Purpose | Default |
+|----------|---------|---------|
+| `FACTORY_ROOT` | Workspace root | `/srv/factory-workspace` |
+| `FACTORY_DATA_ROOT` | Payload storage root | `/data/factory` |
+| `FACTORY_REPLAY_MODE` | Default replay mode | `live` |
+| `FACTORY_NO_NETWORK` | Hard network kill-switch | `0` |
+| `FACTORY_BACKEND` | Default execution backend | `local` |
 
 ---
 
-## Gate naming convention
+## Manifest schema reference
 
-Standard gate names that CI and promotion expect:
+See `ops/schemas/run_manifest.schema.json` for the full JSON Schema.
 
-| Gate | Description | Required |
-|------|-------------|----------|
-| `unit_tests` | pytest passes | Yes (if code artifact) |
-| `lint_format` | ruff/black passes | Optional |
-| `harness_deterministic` | Same inputs → same outputs | Yes (benchmarks) |
-| `results_replayable` | Strict replay works | Yes (benchmarks) |
-| `structure_valid` | Required files exist | Yes |
-| `docs_complete` | Documentation meets threshold | Optional |
+Key types:
+- `GitRef`: `{repo, git_sha, remote?}`
+- `RefWithPath`: `{path, git_sha}`
+- `GateResult`: `{name, status, duration_ms?, details?}`
+- `PromotionState`: `{eligible, pr_url?, merged, release_tag?, ...}`
+
+---
+
+## Stability guarantees
+
+**Stable (will not break):**
+- Command names: `run`, `replay`, `promote`, `inspect`, `validate`
+- Exit codes
+- Manifest required fields
+- Environment variable names
+
+**Unstable (may change):**
+- Additional flags
+- Output formatting (non-JSON mode)
+- New manifest optional fields
+- New commands
+
+---
+
+*Last updated: 2025-12-25*
+*Version: 0.1.1*

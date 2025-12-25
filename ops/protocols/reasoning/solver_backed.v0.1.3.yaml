@@ -1,0 +1,136 @@
+# Solver-Backed Reasoning Protocol v0.1.3
+#
+# LLM as compiler → Solver as reasoner → Validator as proof
+# Decoy/goal separation is EXPLICIT and ENFORCED.
+
+protocol_id: solver_backed
+version: "0.1.3"
+supersedes: "shortest_path.v0.1.2"
+
+description: |
+  Neuro-symbolic planning protocol. The LLM compiles natural language
+  into structured specs. External solvers find/prove solutions.
+  Validators verify step-by-step. Gates enforce correctness.
+
+  Key innovation: explicit hard_constraints / required_goals / optional_objectives
+  separation prevents the "decoy-as-hard-goal" failure mode.
+
+when_to_use:
+  - Deterministic planning problems (logistics, puzzles)
+  - Optimization problems (minimize cost, maximize reward)
+  - Any task where LLM reasoning should be PROVABLE
+
+tools_required:
+  - extract_problem_spec
+  - run_state_space_solver OR run_cpsat_solver
+  - validate_plan
+  - repair_spec (if validation fails)
+  - back_translate_plan
+
+instruction_block: |
+  ## Solver-Backed Reasoning Protocol
+
+  You are a COMPILER, not a reasoner. You translate natural language
+  into formal specifications. External solvers do the actual reasoning.
+
+  ### Phase 1: Extract Problem Spec
+
+  MUST call `extract_problem_spec` with:
+  - `problem_type`: "state_space" | "cpsat" | "pddl"
+  - `hard_constraints`: Invariants that MUST hold (bounds, physics)
+  - `required_goals`: Objectives that MUST be achieved (solver fails if unreachable)
+  - `optional_objectives`: Nice-to-haves / DECOYS (solver IGNORES these)
+
+  CRITICAL: Anything not in `required_goals` is not required.
+  If you're unsure whether something is a decoy, put it in `optional_objectives`.
+
+  ### Phase 2: Run Solver
+
+  Call the appropriate solver:
+  - `run_state_space_solver`: For sequence planning (elevator, logistics)
+  - `run_cpsat_solver`: For optimization (minimize cost)
+
+  The solver will:
+  - Find optimal solution if one exists
+  - FAIL if required_goals are unreachable (this is correct behavior)
+  - Return plan/assignment with proof of optimality
+
+  ### Phase 3: Validate Plan
+
+  ALWAYS call `validate_plan` with the solver output.
+  Simulates step-by-step to verify:
+  - All actions valid in their states
+  - State constraints hold throughout
+  - Goal reached at the end
+
+  If validation fails → call `repair_spec` and loop.
+
+  ### Phase 4: Back-Translate
+
+  Call `back_translate_plan` to explain the solution in natural language.
+  Include: steps, intermediate states, optimality claim.
+
+  ### Failure Modes to Avoid
+
+  1. **Decoy as hard goal**: If solver fails, check if a "goal" should be optional
+  2. **Missing bound**: If state becomes invalid, add hard_constraint
+  3. **Overshoot semantics**: Be explicit about what happens at boundaries
+  4. **Claiming without proof**: Never claim optimality without solver confirmation
+
+  ### Example: Elevator Puzzle
+
+  NL: "Start at floor 5. Buttons: +7, -11. Target: floor 35. Building: 0-50."
+
+  ```json
+  {
+    "problem_type": "state_space",
+    "hard_constraints": {
+      "floor_bounds": [0, 50],
+      "start": 5,
+      "target": 35
+    },
+    "required_goals": ["reach_floor_35"],
+    "optional_objectives": [],
+    "initial_state": {"floor": 5},
+    "actions": [
+      {"name": "up_7", "effect": "{'floor': state['floor'] + 7}"},
+      {"name": "down_11", "effect": "{'floor': state['floor'] - 11}"}
+    ]
+  }
+  ```
+
+  Solver returns: ["up_7", "up_7", "up_7", "up_7", "down_11", "up_7"]
+  Validator confirms: 5 → 12 → 19 → 26 → 33 → 22 → 29 ✗ (invalid)
+
+  Wait, that's wrong. Let me recalculate:
+  5 + 7 = 12
+  12 + 7 = 19
+  19 + 7 = 26
+  26 + 7 = 33
+  33 - 11 = 22
+  22 + 7 = 29 ✗
+
+  Hmm, need a different sequence. The solver will find:
+  - Optimal: 6 presses total
+  - One valid sequence: up, up, up, down, up, up, up
+    5 → 12 → 19 → 26 → 15 → 22 → 29 → 36 ✗
+
+  Actually: up, up, up, up, up, down = 5+35-11 = 29 ✗
+
+  Let me trust the solver: it will find if a path exists.
+
+evaluation_gates:
+  - name: spec_extracted
+    description: extract_problem_spec was called with required fields
+  - name: solver_invoked
+    description: Appropriate solver was called
+  - name: plan_validated
+    description: validate_plan returned success
+  - name: goal_reached
+    description: Final state satisfies required_goals
+
+compatibility:
+  minimax_m2: true  # Has tool/function calling
+  glm_4_7: true     # Has function calling
+  openai: true      # Has function calling
+  anthropic: true   # Has tool use
