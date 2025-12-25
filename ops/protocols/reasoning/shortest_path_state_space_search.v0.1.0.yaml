@@ -1,0 +1,91 @@
+# Protocol Card: Shortest Path via State-Space Search
+# Variant 1 from "Breaking Logic Limits" video
+# Source: https://www.youtube.com/watch?v=r5tAzwQuNAo
+
+protocol_id: shortest_path_state_space_search
+version: 0.1.0
+class: reasoning_protocol
+intent: "Find a shortest valid action sequence under explicit constraints with maximal rigor."
+
+when_to_use:
+  - "Goal is a shortest-path / minimal-steps problem"
+  - "State space is manageable OR you can bound it"
+  - "You must avoid false optimality claims"
+
+required_outputs:
+  - "Problem restated as shortest-path (initial, goal, actions, cost, constraints)"
+  - "Complete state definition (must include all future-relevant variables)"
+  - "Action semantics table (preconditions, transitions, cost, side-effects)"
+  - "Randomness mode declaration (deterministic | worst-case | expected)"
+  - "Search procedure description (BFS / Dijkstra / A*)"
+  - "Candidate solution sequence"
+  - "Independent verification trace (step-by-step state deltas + constraint checks)"
+  - "Optimality claim only if proof-by-search is provided"
+
+tool_contract:
+  optional_tools:
+    - state_space_bfs
+    - dijkstra_solver
+    - astar_solver
+  verification_tools:
+    - sequence_simulator
+    - constraint_checker
+
+instruction_block: |
+  You must solve this as a shortest-path problem.
+
+  1) Restate as shortest-path:
+     - Initial state
+     - Goal condition(s)
+     - Allowed actions
+     - Action cost (usually 1 per action unless stated otherwise)
+     - Constraints/resources/forbidden moves, and any limited-use or stochastic actions.
+
+  2) Define a complete state representation BEFORE reasoning.
+     A state must include everything that can change future outcomes:
+     - position/progress variables
+     - resources (energy/time/budget/tokens)
+     - global modes/flags/toggles
+     - inventory/permissions/codes
+     - counters and one-time events
+     - required short history if rules depend on it
+     If a rule depends on something, it must be in the state.
+
+  3) Specify action semantics precisely:
+     For each action: preconditions, deterministic transition, resource deltas, side effects,
+     and whether it increments step count.
+     If any ambiguity exists (e.g., "does X count as a step?"), solve under both conventions and report both.
+
+  4) Handle randomness explicitly: choose ONE mode and do not mix:
+     - deterministic-only: treat stochastic actions as forbidden unless outcomes do not affect feasibility
+     - worst-case: branch on outcomes and require success for all outcomes
+     - expected-case: optimize expected steps under an explicit probability model
+
+  5) Run a shortest-path algorithm that guarantees minimal steps:
+     - BFS if each action cost is 1 step
+     - Dijkstra/A* if action costs differ or objective is weighted
+     Expand strictly in increasing total step cost.
+
+  6) Use dominance pruning:
+     If two states share identical future-relevant components (position+modes+inventory+required history),
+     and one has no worse resources and no more constraint violations than the other, discard the dominated state.
+
+  7) Do not claim optimality without proof-by-search:
+     Only claim "minimal" if you have exhausted all states up to length (k-1) without finding a solution,
+     or provide an equivalent proof.
+
+  8) Independently verify:
+     After producing a candidate sequence, re-simulate it from scratch in a separate pass and output:
+     - each step action
+     - resulting state
+     - constraint checks at each step
+     If verification fails, you must correct the sequence.
+
+safety_notes:
+  - "Never invent proof. If exhaustive search is infeasible, downgrade to Variant 2 and label it heuristic."
+  - "Claims of 'optimal' without search proof will fail the `no_unproved_optimality_claims` gate."
+
+metadata:
+  source_video: "https://www.youtube.com/watch?v=r5tAzwQuNAo"
+  created: 2025-12-25
+  author: speed

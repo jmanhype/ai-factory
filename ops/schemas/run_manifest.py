@@ -71,6 +71,22 @@ class GateResult(BaseModel):
     details: Optional[Dict[str, Any]] = None
 
 
+class ProtocolRef(BaseModel):
+    """Reference to a reasoning protocol used during a run."""
+    protocol_id: str = Field(min_length=1)
+    version: str = Field(min_length=1)
+    path: Optional[str] = None  # e.g., ops/protocols/reasoning/shortest_path.v0.1.0.yaml
+    instruction_hash: Optional[str] = None  # SHA256 of instruction_block for integrity
+
+
+class PromptConfig(BaseModel):
+    """Configuration applied to prompts during the run."""
+    protocols_used: Optional[List[ProtocolRef]] = None
+    decoy_removed: Optional[bool] = None
+    nondeterminism_disabled: Optional[bool] = None
+    replay_mode: Optional[Literal["live", "replay", "strict"]] = None
+
+
 class PromotionState(BaseModel):
     """State of promotion for a run."""
     eligible: bool
@@ -102,6 +118,9 @@ class RunManifest(BaseModel):
     payload: PayloadRef
 
     artifact_repo: Optional[ArtifactRepoRef] = None
+
+    # Protocol/prompt configuration (v0.1.2+)
+    prompt_config: Optional[PromptConfig] = None
 
     gates: List[GateResult] = Field(min_length=1)
     promotion: PromotionState

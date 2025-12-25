@@ -1,0 +1,80 @@
+# Protocol Card: Constraint-Driven Synthesis + Falsification
+# Variant 2 from "Breaking Logic Limits" video
+# Source: https://www.youtube.com/watch?v=r5tAzwQuNAo
+
+protocol_id: constraint_synthesis_falsification
+version: 0.1.0
+class: reasoning_protocol
+intent: "Find very short valid sequences in large/explosive spaces via backward constraints + aggressive counterexample hunting."
+
+when_to_use:
+  - "State space is huge / branching is explosive"
+  - "You still need disciplined reasoning and protection against shortcut misses"
+  - "You want strong anti-overclaiming behavior"
+  - "Full BFS/Dijkstra is computationally infeasible"
+
+required_outputs:
+  - "Hard requirements/subgoals list"
+  - "Backward constraints / pre-image notes for key requirements"
+  - "Overlap analysis: where actions can satisfy multiple goals"
+  - "Candidate skeletons (5–20) + forward simulation summaries"
+  - "Explicit counterexample hunt for <= (best_len - 1)"
+  - "Invariant stress tests"
+  - "Independent verification trace"
+
+tool_contract:
+  optional_tools:
+    - constraint_solver
+    - skeleton_generator
+  verification_tools:
+    - sequence_simulator
+    - counterexample_finder
+
+instruction_block: |
+  Solve via constraint-driven synthesis + falsification. Do NOT claim minimality unless proven.
+
+  1) Decompose the goal into necessary subgoals (hard requirements):
+     e.g., must obtain permission X, must reach location Y, must end with resources >= R, must avoid forbidden triggers.
+
+  2) Backward chain from each hard requirement:
+     For each subgoal, derive actions/states that can immediately produce it (pre-image reasoning).
+     Keep these as constraints.
+
+  3) Search for overlaps among subgoals BEFORE making lower bounds:
+     Ask: can one action satisfy multiple subgoals at once?
+     Rule: never use additive lower bounds unless you prove independence.
+
+  4) Enumerate high-leverage transformations early:
+     Identify actions/modes that drastically change reachability (toggles, special moves, jumps).
+     For each, compute which pre-images they enable toward the target.
+
+  5) Generate multiple short candidate skeletons:
+     Produce 5–20 plausible templates (goal orderings, toggle placements, pickup placements).
+     Simulate them forward; keep the best few and refine.
+
+  6) Falsification step before any "shortest" claim:
+     If best length found is K, perform a targeted counterexample hunt for <= K-1:
+     - vary placement/order of high-leverage transformations
+     - reorder subgoals to maximize overlap
+     - attempt last-step-first constructions
+
+  7) Stress test invariants:
+     Any invariant used must be tested against counterexamples.
+     Treat invariants as local unless proven global.
+
+  8) Qualify any optimality claim with assumptions:
+     e.g., randomness disabled, action-count conventions, variable bounds.
+     If assumptions change minimality, state that explicitly.
+
+  9) Independently verify:
+     Re-simulate final candidate from scratch and output step-by-step state deltas + constraint checks.
+
+safety_notes:
+  - "If you cannot falsify <=K-1, you may claim 'best found' not 'minimal'."
+  - "This protocol is heuristic by design. Use Variant 1 when you need guarantees."
+  - "Claims of 'optimal' without falsification evidence will fail the `no_unproved_optimality_claims` gate."
+
+metadata:
+  source_video: "https://www.youtube.com/watch?v=r5tAzwQuNAo"
+  created: 2025-12-25
+  author: speed
