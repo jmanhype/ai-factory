@@ -87,10 +87,17 @@ class JobRunner:
         """Execute a job from a YAML definition."""
         # Load job spec
         with open(job_path) as f:
-            job = yaml.safe_load(f)
+            raw = yaml.safe_load(f)
+
+        # Extract job info from structured format
+        metadata = raw.get("metadata", {})
+        job = raw.get("job", raw)  # Support both nested and flat formats
+
+        job_name = metadata.get("name", job.get("job_name", "unnamed"))
+        job_version = metadata.get("version", job.get("version", "0.0.0"))
 
         # Generate run ID
-        run_id = self._generate_run_id(job["job_name"])
+        run_id = self._generate_run_id(job_name)
         run_dir = self.runs_dir / run_id
         run_dir.mkdir(parents=True)
         (run_dir / "inputs").mkdir()
@@ -100,8 +107,8 @@ class JobRunner:
         # Initialize trace
         trace = RunTrace(
             run_id=run_id,
-            job_name=job["job_name"],
-            job_version=job.get("version", "0.0.0"),
+            job_name=job_name,
+            job_version=job_version,
             started_at=datetime.now(timezone.utc).isoformat(),
             inputs=self._hash_inputs(job.get("inputs", {})),
             environment=self._capture_environment()

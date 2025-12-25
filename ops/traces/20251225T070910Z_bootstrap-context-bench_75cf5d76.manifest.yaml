@@ -1,0 +1,8 @@
+completed_at: '2025-12-25T07:09:53.807440+00:00'
+job_name: bootstrap-context-bench
+metrics_location: /Users/speed/proxmox/ai-factory-data/runs/20251225T070910Z_bootstrap-context-bench_75cf5d76/metrics.json
+promotion_eligible: true
+run_id: 20251225T070910Z_bootstrap-context-bench_75cf5d76
+started_at: '2025-12-25T07:09:10.866414+00:00'
+status: success
+trace_location: /Users/speed/proxmox/ai-factory-data/runs/20251225T070910Z_bootstrap-context-bench_75cf5d76/trace.json

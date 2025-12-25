@@ -53,3 +53,4 @@ htmlcov/
 
 # Repos are worktrees, not nested repos
 repos/*/.git
+.claude/
