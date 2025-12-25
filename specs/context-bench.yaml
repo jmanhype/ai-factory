@@ -1,0 +1,144 @@
+# Context Benchmark Suite Specification
+# First flagship artifact of the AI Factory
+
+apiVersion: speckit/v1
+kind: ArtifactSpec
+metadata:
+  name: context-bench
+  version: 0.1.0
+  owner: speed
+  created: 2025-12-25
+  updated: 2025-12-25
+
+spec:
+  description: |
+    Benchmark suite measuring LLM context utilization quality.
+
+    Tests measure:
+    - Retrieval accuracy (can the model find information in context?)
+    - Needle-in-haystack (can it find a specific fact in noise?)
+    - Multi-hop reasoning (can it connect facts across context?)
+    - Context window efficiency (how does performance degrade with length?)
+    - Instruction following under load (does it follow instructions with long context?)
+
+    This benchmark creates authority for context engineering claims.
+
+  artifacts:
+    - type: repo
+      name: context-bench
+      license: MIT
+      repository: github.com/speed/context-bench
+
+  structure:
+    required:
+      - README.md
+      - pyproject.toml
+      - CHANGELOG.md
+      - benchmarks/
+      - harness/
+      - harness/__init__.py
+      - harness/runner.py
+      - tests/
+      - docs/methodology.md
+    optional:
+      - baselines/
+      - datasets/manifest.yaml
+      - .github/workflows/
+
+  interfaces:
+    cli:
+      - name: run
+        command: "context-bench run --model <model> --suite <suite>"
+        description: "Run a benchmark suite against a model"
+      - name: report
+        command: "context-bench report --run-id <id>"
+        description: "Generate report from a run"
+      - name: compare
+        command: "context-bench compare --runs <id1>,<id2>"
+        description: "Compare two runs"
+      - name: list
+        command: "context-bench list-suites"
+        description: "List available benchmark suites"
+
+    python:
+      - module: context_bench
+        exports:
+          - BenchmarkSuite
+          - BenchmarkRunner
+          - run_evaluation
+          - load_results
+
+  acceptance_criteria:
+    - id: AC-001
+      description: "All benchmarks have documented methodology in docs/"
+      testable: true
+      test_command: "python -c \"import os; assert os.path.exists('docs/methodology.md')\""
+
+    - id: AC-002
+      description: "Harness runs deterministically (same inputs → same outputs)"
+      testable: true
+      test_command: "pytest tests/test_determinism.py -v"
+
+    - id: AC-003
+      description: "Results include confidence intervals"
+      testable: true
+      test_command: "pytest tests/test_statistics.py -v"
+
+    - id: AC-004
+      description: "pytest passes with >80% coverage on harness code"
+      testable: true
+      test_command: "pytest tests/ --cov=harness --cov-fail-under=80"
+
+    - id: AC-005
+      description: "CLI commands are functional"
+      testable: true
+      test_command: "context-bench --help && context-bench list-suites"
+
+  benchmarks_required:
+    - id: BM-001
+      name: harness_determinism
+      description: "3 runs of same model with same seed produce identical scores"
+      threshold: "score_variance == 0"
+
+    - id: BM-002
+      name: baseline_sanity
+      description: "GPT-4 scores higher than random baseline on all tasks"
+      threshold: "gpt4_score > random_baseline_score for all tasks"
+
+    - id: BM-003
+      name: mock_model_fast
+      description: "Full suite runs in <60s with mock model"
+      threshold: "runtime < 60s"
+
+  promotion_criteria:
+    - All acceptance_criteria pass
+    - All benchmarks_required pass
+    - CHANGELOG.md mentions current version
+    - Version tag matches spec version
+    - No TODO or FIXME in harness/ code
+    - docs/methodology.md is >500 words
+
+  dependencies:
+    runtime:
+      - python: ">=3.10"
+      - pytest: ">=7.0"
+      - httpx: ">=0.24"
+      - pyyaml: ">=6.0"
+    optional:
+      - openai: ">=1.0"
+      - anthropic: ">=0.20"
+
+  versioning:
+    strategy: semver
+    breaking_changes:
+      - Benchmark methodology changes
+      - Score calculation changes
+      - Result schema changes
+    minor_changes:
+      - New benchmarks added
+      - New model adapters
+      - Performance improvements
+    patch_changes:
+      - Bug fixes
+      - Documentation updates
+      - Test improvements

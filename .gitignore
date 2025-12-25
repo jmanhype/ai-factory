@@ -1,0 +1,55 @@
+# AI Factory .gitignore
+# Enforce ADR-001: Git = control plane, not payload
+
+# Data directory (all run outputs, datasets, models)
+/data/
+*.pyc
+__pycache__/
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Environment
+.env
+.env.*
+*.local
+
+# Logs (full logs in /data, only pointers in Git)
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Temporary
+/tmp/
+*.tmp
+
+# Large files that should never be in Git
+*.tar.gz
+*.zip
+*.model
+*.bin
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.onnx
+
+# Repos are worktrees, not nested repos
+repos/*/.git

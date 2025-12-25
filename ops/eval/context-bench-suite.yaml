@@ -1,0 +1,136 @@
+# Evaluation Suite: context-bench
+# Defines all tests, benchmarks, and thresholds for promotion eligibility
+
+apiVersion: factory/v1
+kind: EvalSuite
+metadata:
+  name: context-bench-eval
+  version: 0.1.0
+  artifact: context-bench
+  created: 2025-12-25
+
+# Evaluation produces standardized outputs
+outputs:
+  - metrics.json       # Machine-readable scores
+  - report.md          # Human-readable summary
+  - plots/             # Visualizations (optional)
+
+# Three types of evaluation
+evaluations:
+
+  # Type 1: Correctness tests (unit/contract)
+  correctness:
+    - name: unit_tests
+      description: "All unit tests pass"
+      command: "pytest tests/ -v --tb=short"
+      required: true
+      threshold:
+        exit_code: 0
+
+    - name: coverage
+      description: "Test coverage meets minimum"
+      command: "pytest tests/ --cov=harness --cov-report=json"
+      required: true
+      threshold:
+        coverage_percent: 80
+
+    - name: type_check
+      description: "No type errors in harness code"
+      command: "mypy harness/ --ignore-missing-imports"
+      required: false  # Warning only for v0.1
+      threshold:
+        exit_code: 0
+
+  # Type 2: Regression tests (known failures must not return)
+  regression:
+    - name: known_edge_cases
+      description: "Previously fixed bugs stay fixed"
+      command: "pytest tests/regression/ -v"
+      required: true
+      threshold:
+        exit_code: 0
+
+    - name: baseline_scores_stable
+      description: "Baseline model scores don't regress more than 5%"
+      command: "python scripts/check_baseline_regression.py"
+      required: true
+      threshold:
+        max_regression_percent: 5
+
+  # Type 3: Benchmarks (scores + trends)
+  benchmarks:
+    - name: harness_determinism
+      description: "Same inputs produce identical outputs"
+      command: |
+        python -m harness.runner --model mock --suite sanity --seed 42 > /tmp/run1.json
+        python -m harness.runner --model mock --suite sanity --seed 42 > /tmp/run2.json
+        diff /tmp/run1.json /tmp/run2.json
+      required: true
+      threshold:
+        exit_code: 0
+
+    - name: mock_performance
+      description: "Full suite completes quickly with mock model"
+      command: "time python -m harness.runner --model mock --suite full"
+      required: true
+      threshold:
+        max_seconds: 60
+
+    - name: baseline_sanity
+      description: "Smart models beat random baseline"
+      command: "python scripts/verify_baseline_sanity.py"
+      required: true
+      threshold:
+        smart_beats_random: true
+
+# Metrics to extract and track over time
+metrics_schema:
+  - name: test_count
+    type: integer
+    source: pytest
+    description: "Number of tests"
+
+  - name: coverage_percent
+    type: float
+    source: coverage
+    description: "Code coverage percentage"
+
+  - name: suite_runtime_seconds
+    type: float
+    source: benchmark
+    description: "Time to run full suite"
+
+  - name: determinism_score
+    type: float
+    source: benchmark
+    description: "1.0 if perfectly deterministic"
+
+# Report template
+report_template: |
+  # Evaluation Report: context-bench
+
+  **Run ID**: {{ run_id }}
+  **Date**: {{ timestamp }}
+  **Status**: {{ overall_status }}
+
+  ## Summary
+
+  | Category | Passed | Failed | Total |
+  |----------|--------|--------|-------|
+  | Correctness | {{ correctness.passed }} | {{ correctness.failed }} | {{ correctness.total }} |
+  | Regression | {{ regression.passed }} | {{ regression.failed }} | {{ regression.total }} |
+  | Benchmarks | {{ benchmarks.passed }} | {{ benchmarks.failed }} | {{ benchmarks.total }} |
+
+  ## Promotion Decision
+
+  **Eligible**: {{ promotion_eligible }}
+  **Reason**: {{ promotion_reason }}
+
+  ## Details
+
+  {% for eval in evaluations %}
+  ### {{ eval.name }}
+  - Status: {{ eval.status }}
+  - Duration: {{ eval.duration_ms }}ms
+  {% if eval.error %}- Error: {{ eval.error }}{% endif %}
+  {% endfor %}

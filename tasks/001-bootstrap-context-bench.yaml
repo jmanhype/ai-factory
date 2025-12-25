@@ -1,0 +1,63 @@
+# Task: Bootstrap context-bench
+# First factory job - creates the initial artifact
+
+apiVersion: factory/v1
+kind: Job
+metadata:
+  id: "001"
+  name: bootstrap-context-bench
+  version: 0.1.0
+  created: 2025-12-25
+  owner: speed
+
+job:
+  description: |
+    Bootstrap the context-bench repository from spec.
+    This is the first factory cycle that proves the system works.
+
+  spec_ref: specs/context-bench.yaml#v0.1.0
+
+  procedure: ops/procedures/bootstrap_context_bench.py
+
+  resources:
+    cpu: 4
+    ram_gb: 8
+    gpu: 0
+    timeout: 600  # 10 minutes
+
+  inputs: {}  # No external inputs for bootstrap
+
+  outputs:
+    - name: context-bench-repo
+      type: directory
+      path: outputs/context-bench/
+      description: "Generated repository"
+
+  gates:
+    - name: structure_valid
+      description: "All required files exist"
+      command: |
+        test -f outputs/context-bench/README.md &&
+        test -f outputs/context-bench/pyproject.toml &&
+        test -f outputs/context-bench/harness/__init__.py
+
+    - name: tests_pass
+      description: "Unit tests pass"
+      command: |
+        cd outputs/context-bench &&
+        pip install -e . -q &&
+        pytest tests/ -v
+
+    - name: determinism_verified
+      description: "Benchmarks are deterministic"
+      command: |
+        cd outputs/context-bench &&
+        pytest tests/test_determinism.py -v
+
+  promotion:
+    target: repos/context-bench
+    method: copy
+    post_promotion:
+      - "cd repos/context-bench && git init"
+      - "cd repos/context-bench && git add -A"
+      - "cd repos/context-bench && git commit -m 'Initial commit from factory'"
